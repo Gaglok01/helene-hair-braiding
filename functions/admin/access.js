@@ -16,11 +16,18 @@ export async function verifyAccess(token,env,send=fetch,now=Date.now()/1000){
   return await crypto.subtle.verify('RSASSA-PKCS1-v1_5',key,from64(s),enc.encode(h+'.'+p));
  }catch{return false}
 }
+export function accessTokens(request){
+ const header=request.headers.get('Cf-Access-Jwt-Assertion');
+ const cookies=(request.headers.get('Cookie')||'').split(';').map(v=>v.trim()).filter(v=>v.startsWith('CF_Authorization=')).map(v=>v.slice('CF_Authorization='.length));
+ return [...new Set([header,...cookies].filter(Boolean))];
+}
 export async function onRequest({request,env}){
  if(request.method!=='GET')return fail(405);
  const secret=env.HELENE_ADMIN_SECRET;
  if(typeof secret!=='string'||secret.length<32||new URL(request.url).hostname!=='helenebraids.com')return fail(503);
- if(!await verifyAccess(request.headers.get('Cf-Access-Jwt-Assertion'),env))return fail();
+ let authorized=false;
+ for(const token of accessTokens(request)){if(await verifyAccess(token,env)){authorized=true;break}}
+ if(!authorized)return fail();
  const v=String(Date.now()+43200000),key=await crypto.subtle.importKey('raw',enc.encode(secret),{name:'HMAC',hash:'SHA-256'},false,['sign']);
  const signature=Array.from(new Uint8Array(await crypto.subtle.sign('HMAC',key,enc.encode(v))),b=>b.toString(16).padStart(2,'0')).join('');
  return new Response(null,{status:303,headers:{Location:'/admin/','Set-Cookie':'__Host-helene='+v+'.'+signature+'; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=43200','Cache-Control':'no-store'}});
