@@ -1,0 +1,12 @@
+{
+  "id": "/admin/",
+  "name": "Helene Hair Braiding – Mon agenda",
+  "short_name": "Mon agenda",
+  "lang": "fr",
+  "start_url": "/admin/",
+  "scope": "/admin/",
+  "display": "standalone",
+  "theme_color": "#100a06",
+  "background_color": "#fffaf2",
+  "icons": [{"src": "/assets/images/helene-hair-braiding-logo.png", "sizes": "512x512", "type": "image/png", "purpose": "any"}]
+}
