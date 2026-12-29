@@ -1,18 +1,8 @@
-# Staff calendar
-
-The public site already uses Square's hosted booking page, including service-specific links. Its Cloudflare Pages catalog function is read-only. Do not introduce a separate booking database, add an unauthenticated write API or expose Square credentials.
-
-The staff entry point is `/admin/`, a mobile-friendly French launch page. It links to the official Square Appointments dashboard, where staff sign in with Square and manage the actual calendar. The entry page itself is publicly reachable but contains no client data, credentials or appointment-writing capability. Search indexing is discouraged; security is provided by Square, not by hiding the URL. The public website and checkout are unchanged.
-
-## Acceptance checks (authenticated Square account required)
-
-Before using the portal in production, verify the following with Helene and the actual Denton location:
-1. Verify Helene is a bookable team member and can manage the salon calendar. Verify working hours and service durations.
-2. From Square, create an all-day personal Busy event on an otherwise available future day. In a separate signed-out browser, open the public booking page and ensure no bookable time for Helene appears on that date. Delete the event and verify baseline availability returns.
-3. Create a shorter Busy event and verify that a service overlapping any part of it is unavailable. Verify adjacent suitable slots remain bookable.
-4. Create an appointment manually for a consenting test customer or in a separate Square test account, with the appropriate service duration and staff member. Verify the public booking flow cannot book an overlapping slot for that staff member. Cancel the test appointment and verify availability returns where working hours and other events permit.
-5. If testing concurrent public bookings, use a controlled test account and only disposable test appointments; never charge or notify real customers. Confirm that conflicting requests cannot both succeed.
-6. Square warns staff when a manually entered appointment overlaps another. Staff must not override that warning. Check that no overlapping-service or processing-time setting conflicts with the salon's single-provider policy.
-7. If the subscription supports Google Calendar sync, the owner can link a calendar through Square settings. Select import or import/export, use Busy events, wait for synchronization, verify the blocked time on the booking page, and remove the test event in Google Calendar. Do not link an unrelated personal calendar or export client information without the owner's approval.
-
-The tests above are production acceptance procedures, not automated integration tests. No customer appointment, payment, cancellation or calendar settings were changed by this repository update.
+# Native booking deployment
+The production public site must not switch to this implementation until the existing Square future appointments and blocked time have been copied into the new agenda, the old Square public booking channel has been disabled, and the deposit process has been approved. This version does NOT charge cards or automatically send SMS/email. Public requests reserve the time immediately and remain pending until Helene confirms or cancels them. Customer contact is available only in the authenticated agenda. Existing public catalog snapshot: 23 services, 152 options; prices/durations are server controlled. Images retain their pre-existing URLs.
+1. Create a Cloudflare D1 database; execute migrations/0001_booking.sql in its SQL console. Bind it as BOOKING_DB in Pages settings (production and a separate preview database if testing).
+2. Set HELENE_ADMIN_SECRET as a secret, with a strong randomly generated password (at least 32 characters); share privately with Helene. Do not commit it. Set BOOKING_LIVE to no until cutover.
+3. Deploy to preview, sign in at /admin/, test block / telephone booking / cancellation with synthetic data. Verify public availability after toggling the preview environment to yes. Delete test data via cancellation.
+4. Migrate existing future appointments and blocked time. Disable external Square booking and ensure no other booking channels remain. Confirm approved deposit process and set BOOKING_LIVE=yes in production, then deploy. Keep Square records for historic deposits/refunds.
+5. Verify on the live domain and monitor. For Google Calendar integration, use optional one-way export later; the D1 agenda is authoritative. Google isn't required. No online card payment in this version.
+Run tests: python3 -m unittest discover -s tests; node --test tests/booking.test.mjs.
