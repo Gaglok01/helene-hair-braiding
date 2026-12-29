@@ -1,4 +1,4 @@
-﻿const BOOKING_URL="https://square.site/book/LPMDDWYGKW5QB/helenebraids-denton-tx";
+const BOOKING_URL="/booking/";
 const fallback=[{name:"Crochet Braids",description:"Beautiful protective styling with a polished finish.",price:"From $150",duration:"3 hr",image:null},{name:"Cornrows",description:"Clean, precise braiding designed for comfort and lasting style.",price:"From $105",duration:"2 hr 20 min",image:null},{name:"Men Cornrows",description:"Professional cornrow styles tailored for men.",price:"Price varies",duration:"45 min",image:null}];
 const esc=v=>String(v ?? "").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#039;"}[c]));
 const img=v=>typeof v==="string"&&/^https?:\/\//i.test(v.trim())?v.trim():null;
@@ -422,7 +422,7 @@ function openServiceModal(service){
 
   if(bookButton && service?.id){
     bookButton.href=
-      "https://book.squareup.com/appointments/0b6mjjvy3fgq3r/location/LPMDDWYGKW5QB/services/"
+      "/booking/?service="
       + encodeURIComponent(service.id);
   }
 
@@ -508,6 +508,7 @@ function openServiceModal(service){
               Number(button.dataset.variationIndex)
             ];
 
+          if(bookButton)bookButton.href="/booking/?service="+encodeURIComponent(service.id)+"&option="+encodeURIComponent(variation.id);
           selected.textContent=
             `${variation.name} · `+
             `${variation.price||"Price varies"}`+
