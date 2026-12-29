@@ -1,8 +1,8 @@
 {
   "id": "/admin/",
-  "name": "Helene Hair Braiding – Mon agenda",
-  "short_name": "Mon agenda",
-  "lang": "fr",
+  "name": "Helene Hair Braiding – My calendar",
+  "short_name": "My calendar",
+  "lang": "en",
   "start_url": "/admin/",
   "scope": "/admin/",
   "display": "standalone",
