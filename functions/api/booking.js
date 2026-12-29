@@ -77,7 +77,7 @@ export async function onRequest({request,env}){
  if(manual&&!admin)throw bad('Sign in required',401);
  if(!manual&&!live)throw bad('Online booking is not open yet.',503);
  let day=b.day,start=b.start,v=variations.get(b.service),name=clean(b.name,100),phone=clean(b.phone,40),email=clean(b.email,150);
- if(!validDay(day)||!v||!Number.isInteger(start)||!name||!phone||!/^\+?[\d() .-]{7,40}$/.test(phone)||email&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))throw bad('Check date, service, name and phone.');
+ if(!validDay(day)||!v||!Number.isInteger(start)||!name||!phone||(!manual&&!email)||!/^\+?[\d() .-]{7,40}$/.test(phone)||email&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))throw bad('Check date, service, name and phone.');
  let id=manual?crypto.randomUUID():b.id, amount=manual?0:deposit(config,v);
  if(!manual){
   if(!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(id||'')||typeof b.token!=='string'||b.token.length<1||b.token.length>512||amount===null||b.deposit!==amount)throw bad('Payment details changed. Refresh and try again.');
