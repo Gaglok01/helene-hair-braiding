@@ -22,6 +22,17 @@ async function auth(req,secret){let c=(req.headers.get('Cookie')||'').match(/(?:
 const cookie=value=>'__Host-helene='+value+'; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age='+(value?'43200':'0');
 async function active(db,day){return (await db.prepare("SELECT start,end FROM appointments WHERE day=? AND status!='cancelled'").bind(day).all()).results}
 async function insert(db,r){await db.prepare('INSERT INTO appointments(id,day,start,end,kind,status,source,name,phone,email,service,price) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)').bind(r.id,r.day,r.start,r.end,r.kind,r.status,r.source,r.name,r.phone,r.email,r.service,r.price).run()}
+// Google receives only occupied intervals, never client names, phone numbers or email.
+export function calendarFeed(rows,now=new Date()){
+ const stamp=now.toISOString().replace(/[-:]/g,'').replace(/\.\d{3}/,'');
+ const lines=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Helene Hair Braiding//Private Busy Calendar//EN','CALSCALE:GREGORIAN','X-WR-CALNAME:Helene Hair Braiding','X-WR-TIMEZONE:America/Chicago'];
+ const time=(day,min)=>{let d=new Date(day+'T00:00:00Z');d.setUTCDate(d.getUTCDate()+Math.floor(min/1440));let n=min%1440;return d.toISOString().slice(0,10).replace(/-/g,'')+'T'+String(Math.floor(n/60)).padStart(2,'0')+String(n%60).padStart(2,'0')+'00'};
+ // Convert Chicago wall-clock time to UTC using its actual DST offset.
+ const utc=(day,min)=>{let raw=time(day,min),target=Date.UTC(+raw.slice(0,4),+raw.slice(4,6)-1,+raw.slice(6,8),+raw.slice(9,11),+raw.slice(11,13));let ms=target;for(let i=0;i<3;i++){let f=new Intl.DateTimeFormat('en-US',{timeZone:zone,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(new Date(ms));let q=Object.fromEntries(f.map(x=>[x.type,x.value]));let local=Date.UTC(+q.year,+q.month-1,+q.day,+q.hour,+q.minute);ms+=target-local}return new Date(ms).toISOString().replace(/[-:]/g,'').replace(/\.\d{3}/,'')};
+ for(let r of rows){if(!validDay(r.day)||!Number.isInteger(r.start)||!Number.isInteger(r.end)||r.start<0||r.end>1440||r.end<=r.start||!/^[-a-zA-Z0-9_]{1,200}$/.test(r.id))continue;lines.push('BEGIN:VEVENT','UID:'+r.id+'@helenebraids.com','DTSTAMP:'+stamp,'DTSTART:'+utc(r.day,r.start),'DTEND:'+utc(r.day,r.end),'SUMMARY:'+(r.kind==='block'?'Indisponible':'Rendez-vous'),'CLASS:PRIVATE','TRANSP:OPAQUE','END:VEVENT')}
+ return lines.concat('END:VCALENDAR','').join('\r\n')
+}
+
 export async function onRequest({request,env}){
  try{
  const url=new URL(request.url), action=url.searchParams.get('action')||'', db=env.BOOKING_DB, secret=env.HELENE_ADMIN_SECRET;
@@ -46,7 +57,13 @@ export async function onRequest({request,env}){
  if(post){if(request.headers.get('Origin')!==url.origin)return response({error:'Invalid origin'},403);if(!(request.headers.get('Content-Type')||'').startsWith('application/json'))return response({error:'JSON required'},415);let raw=await request.text();if(raw.length>8192)return response({error:'Request too large'},413);try{b=JSON.parse(raw);if(!b||typeof b!=='object'||Array.isArray(b))throw Error()}catch{return response({error:'Invalid JSON'},400)}}
  if(action==='login'&&post){if(!await equal(secret,clean(b.password,256),secret))return response({error:'Invalid password'},401);let v=String(Date.now()+43200000);return response({ok:true},200,{'Set-Cookie':cookie(v+'.'+await sign(secret,v))})}
  if(action==='logout'&&post)return response({ok:true},200,{'Set-Cookie':cookie('')});
- if(action==='session'&&!post)return response({authenticated:!!admin,live,today:today()});
+ if(action==='session'&&!post)return response({authenticated:!!admin,live,today:today(),emailLogin:!!(env.HELENE_ACCESS_ISSUER&&env.HELENE_ACCESS_AUD&&env.HELENE_ACCESS_EMAIL)&&url.hostname==='helenebraids.com'});
+ if(action==='calendar-link'&&!post){if(!admin)throw bad('Sign in required',401);let key=await sign(secret,'calendar-feed-v1');return response({url:url.origin+'/api/booking?action=calendar-feed&key='+key})}
+ if(action==='calendar-feed'&&!post){
+  if(!await equal(secret,url.searchParams.get('key')||'',await sign(secret,'calendar-feed-v1')))throw bad('Not found',404);
+  let rows=(await db.prepare("SELECT id,day,start,end,kind,status FROM appointments WHERE day>=? AND status!='cancelled' ORDER BY day,start LIMIT 4000").bind(today()).all()).results;
+  return new Response(calendarFeed(rows),{headers:{'Content-Type':'text/calendar; charset=utf-8','Cache-Control':'no-store','X-Robots-Tag':'noindex, nofollow','Referrer-Policy':'no-referrer'}});
+ }
  if(action==='availability'&&!post){
  if(!live&&!admin)return response({error:'Online booking is not open yet. Please contact Helene.'},503);
  let day=url.searchParams.get('day'),v=variations.get(url.searchParams.get('service'));
